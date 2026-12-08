@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>借贷池份额奖励台 · 离线演示</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">◆</span>
+    <div>
+      <h1>借贷池存款份额 · 区间奖励核算台</h1>
+      <p class="subtitle">份额可转手 · 奖励按各块实际持有人加权分配 · 整数最小单位 · 全程离线</p>
+    </div>
+  </div>
+  <div class="status-pill" id="health-pill"><span class="dot"></span><span id="health-text">连接中…</span></div>
+</header>
+
+<main class="container">
+
+  <!-- 块高控制 -->
+  <section class="card block-card" aria-label="块高控制">
+    <div class="block-readout">
+      <span class="label">当前块高</span>
+      <strong id="head-value" class="head-num">–</strong>
+    </div>
+    <form id="advance-form" class="inline-form">
+      <label>跳到块高
+        <input type="text" inputmode="numeric" id="advance-to" placeholder="例如 200" autocomplete="off">
+      </label>
+      <button type="submit" class="btn btn-primary">推进到该块</button>
+      <button type="button" class="btn" id="advance-one">前进 1 块</button>
+      <button type="button" class="btn btn-ghost" id="advance-ten">前进 10 块</button>
+    </form>
+    <p class="hint">录入的存入 / 取回 / 转让都记在「当前块高」；块高只能前进。奖励期为半开区间 <code>[起块, 止块)</code>。</p>
+  </section>
+
+  <!-- 期间设置 / 样例 -->
+  <section class="card setup-card" aria-label="奖励期设置">
+    <div class="card-head">
+      <h2>两个相邻奖励期与奖励总额</h2>
+      <div class="card-actions">
+        <button type="button" class="btn btn-warn" id="load-sample-btn">载入合成样例</button>
+        <button type="button" class="btn btn-ghost" id="reset-blank-btn">重置空白账本</button>
+      </div>
+    </div>
+    <form id="setup-form" class="setup-grid">
+      <fieldset>
+        <legend>第一期 P1 = [s1, e1)</legend>
+        <label>起块 s1 <input type="text" inputmode="numeric" name="p1_start" value="100" required></label>
+        <label>止块 e1 <input type="text" inputmode="numeric" name="p1_end" value="200" required></label>
+        <label>奖励总额 <input type="text" inputmode="numeric" name="p1_reward" value="1000000" required></label>
+      </fieldset>
+      <div class="adjacent-arrow">⇄ 相邻<br><span>s2 = e1</span></div>
+      <fieldset>
+        <legend>第二期 P2 = [e1, e2)</legend>
+        <label>起块 s2（自动=e1）<input type="text" value="200" id="p2_start_display" disabled></label>
+        <label>止块 e2 <input type="text" inputmode="numeric" name="p2_end" value="300" required></label>
+        <label>奖励总额 <input type="text" inputmode="numeric" name="p2_reward" value="2000000" required></label>
+      </fieldset>
+      <div class="setup-submit">
+        <button type="submit" class="btn btn-danger">应用设置并清空账目</button>
+        <p class="hint">重新配置会清空份额、流水、封账与领取记录。</p>
+      </div>
+    </form>
+  </section>
+
+  <!-- 奖励期卡片（JS 渲染） -->
+  <section class="periods-grid" id="periods-grid" aria-label="奖励期核算">
+    <div class="card loading-card">正在加载奖励期…</div>
+  </section>
+
+  <!-- 操作录入 + 当前份额 -->
+  <section class="two-col">
+    <div class="card">
+      <div class="card-head"><h2>录入合成操作</h2></div>
+      <div class="op-tabs" role="tablist">
+        <button type="button" class="op-tab active" data-tab="deposit">存入</button>
+        <button type="button" class="op-tab" data-tab="withdraw">取回</button>
+        <button type="button" class="op-tab" data-tab="transfer">转让</button>
+      </div>
+
+      <form id="op-deposit-form" class="op-form">
+        <label>地址 <input type="text" name="address" placeholder="alice" autocomplete="off" required></label>
+        <label>数量（最小单位）<input type="text" inputmode="numeric" name="amount" placeholder="1000" required></label>
+        <button type="submit" class="btn btn-primary">登记存入</button>
+      </form>
+
+      <form id="op-withdraw-form" class="op-form hidden">
+        <label>地址 <input type="text" name="address" placeholder="bob" autocomplete="off" required></label>
+        <label>数量（最小单位）<input type="text" inputmode="numeric" name="amount" placeholder="400" required></label>
+        <button type="submit" class="btn btn-primary">登记取回</button>
+        <p class="hint">份额不足时整笔退回，不会扣减任何余额。</p>
+      </form>
+
+      <form id="op-transfer-form" class="op-form hidden">
+        <label>转出地址 <input type="text" name="from" placeholder="alice" autocomplete="off" required></label>
+        <label>转入地址 <input type="text" name="to" placeholder="carol" autocomplete="off" required></label>
+        <label>数量（最小单位）<input type="text" inputmode="numeric" name="amount" placeholder="200" required></label>
+        <button type="submit" class="btn btn-primary">登记转让</button>
+        <p class="hint">转让按当前块高生效；在止块当天转让会被上一期排除、计入下一期。</p>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>当前份额</h2>
+        <span class="badge badge-neutral" id="total-shares">合计 0</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="balances-table">
+          <thead><tr><th>#</th><th>地址</th><th class="num">份额（最小单位）</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 流水 -->
+  <section class="card">
+    <div class="card-head">
+      <h2>事件流水</h2>
+      <span class="badge badge-neutral" id="events-count">0 笔</span>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="events-table">
+        <thead>
+          <tr><th>序号</th><th class="num">块高</th><th>类型</th><th>地址 / 对手</th><th class="num">数量</th><th>备注</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 领取记录 -->
+  <section class="card">
+    <div class="card-head"><h2>领取凭证（每地址每期仅一次）</h2></div>
+    <div class="table-wrap">
+      <table class="data-table" id="claims-table">
+        <thead><tr><th>序号</th><th>奖励期</th><th>地址</th><th class="num">领取额</th><th class="num">领取时块高</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 规则说明 -->
+  <section class="card rules-card">
+    <h2>核算规则速查</h2>
+    <ol class="rules">
+      <li>两期相邻：P1 <code>[s1, e1)</code>、P2 <code>[e1, e2)</code>，含起块、不含止块。</li>
+      <li>地址权重 = 期内每个块结束时该地址份额之和；余额变化只发生在事件块，程序按事件区间合并计算，不逐块展开，支持块高 10<sup>12</sup>。</li>
+      <li>分奖：先按 <code>floor(R·W<sub>A</sub>/W)</code> 舍尾；剩余单位按余数从大到小逐个补齐，余数平手按地址字典序升序。</li>
+      <li>总权重为 0 时本期不发奖。</li>
+      <li>当前块高到达止块后可封账；封账成功即公布应领额并开放领取；封账 P1 不影响 P2 期间继续存取转让。</li>
+      <li>每个地址每个奖励期只能领取一次，重复领取会被拒绝。</li>
+    </ol>
+  </section>
+
+  <footer class="footer">
+    Flask 离线演示 · 数据保存在服务端 SQLite（容器内 /data/ledger.db）· 无外部网络依赖
+  </footer>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

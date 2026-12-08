@@ -1,0 +1,32 @@
+services:
+  ledger-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lending-pool-rewards:latest
+    container_name: lending-pool-rewards
+    restart: unless-stopped
+    ports:
+      # 主入口 8000；同时把宿主 5000 映射到容器 8000，兼容按 Flask 默认端口探测的环境
+      - "8000:8000"
+      - "5000:8000"
+    environment:
+      LEDGER_DB: /data/ledger.db
+      PORT: "8000"
+      HOST: "0.0.0.0"
+      AUTO_SEED: "1"
+    volumes:
+      - ledger-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status==200 else 1)"
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 8s
+
+volumes:
+  ledger-data:
